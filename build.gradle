@@ -37,14 +37,20 @@ dependencies {
 
 def VERSION = '0.1.0'
 
+task sourceJar(type: Jar) {
+    from sourceSets.main.allJava
+    archiveClassifier.set("sources")
+}
+
 publishing {
     publications {
-            PatchPublication(MavenPublication) {
-                from components.kotlin
-                groupId 'me.emmano'
-                artifactId 'adapt'
-                version VERSION
-            }
+        PatchPublication(MavenPublication) {
+            from components.kotlin
+            artifact sourceJar
+            groupId 'me.emmano'
+            artifactId 'patch'
+            version VERSION
+        }
     }
 }
 
@@ -68,17 +74,9 @@ bintray {
 
         version {
             name = VERSION //Bintray logical VERSION name
-            desc = 'DataBinding RecyclerView Adapters made easy'
+            desc = 'Bytecode patcher to write pure JUnit tests for classes that depend on Looper.'
             vcsTag = VERSION
         }
     }
 }
 
-task sourcesJar(type: Jar) {
-    from sourceSets.main.kotlin.srcDirs
-    archiveClassifier = 'sources'
-}
-
-artifacts {
-    archives sourcesJar
-}
