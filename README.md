@@ -1,4 +1,27 @@
-# Have you ever encountered code like the following and wondered how to test it?
+# Patch
+
+A tiny bytecode instrumentor that lets you write **plain JUnit tests** for Android code that touches `Looper`, `LayoutInflater` or `DataBindingUtil`, without pulling in Robolectric.
+
+> Background and walkthrough: [Oh Looper. Where is my Mock?](https://proandroiddev.com/oh-looper-where-is-my-mock-5e4762ba866) (ProAndroidDev)
+
+## How it works
+
+1. `PatchingRunner` is a JUnit 4 runner. It runs each test on its own thread with `InstrumentingClassLoader` as the context class loader, then re-loads the test class through that loader.
+2. `InstrumentingClassLoader` takes over loading of `android.*`, `androidx.*`, Mockito, mockito-kotlin, your test's package and any package named with `@Patch`. Everything else is delegated to the parent loader.
+3. For a few framework classes it does not load the real bytes. It defines replacement classes generated with [ASM](https://asm.ow2.io/):
+
+| Class | What the generated version does |
+|---|---|
+| `android.os.Looper` | `getMainLooper()` returns a Mockito mock, created in `<clinit>` |
+| `android.view.LayoutInflater` | `from(Context)` returns a mock inflater, and `inflate(...)` returns a mock `View` |
+| `androidx.databinding.DataBindingUtil` | `inflate(...)` returns a mock `ViewDataBinding` |
+| `android.database.Observable` | The constructor is rewritten to initialise `mObservers`, so `RecyclerView` adapters work |
+
+This is the same mechanism Robolectric uses (a sandboxed class loader plus bytecode instrumentation), cut down to the handful of classes that usually force you to use it.
+
+## The problem
+
+Have you ever come across code like the following and wondered how to test it?
 ```java
 public class LooperDependent {
     static final Handler HANDLER =
@@ -18,10 +41,10 @@ It definitely feels like an overkill to have to use Robolectric just to avoid th
 
 Here is where Patch comes in. Patch is a small bytecode instrumentor that returns mocks for certain Android classes so we can still write "pure" JUnit tests without having to rely on Robolectric.
 
-# Usage
+## Usage
 1. Just annotate the class under tests with `@RunWith(PatchingRunner::class)`. 
 2. If needed, use `@Patch` to add a class that has a Looper dependency but comes from a third party library.
-3. Add `testImplementation me.emmano:patch:x.y.z` to your app's module `build.gradle`.
+3. Add the dependency (see [Installation](#installation)).
 
 Here is an example:
 
@@ -131,7 +154,7 @@ class ModelAdapterTest  {
 }
 ```
 
-# Benefits:
+## Benefits
 1. Tests run faster when compared to using Robolectric. Patcher loads and instruments a much smaller subset of Android classes.
 2. Patcher does not have to download `android.jar`.
 3. It sheds some light on how Robolectric works since the mechanism for loading and instrumenting classes is the same as Robolectric's.
@@ -142,8 +165,34 @@ Here is a side by side comparison for the test shown above. Robolectric was alre
 
 ![Tests ran using Robolectric](https://i.imgur.com/YJT6U6a.png)
 
-# TODO
+## TODO
 1. Add support for `android.util.Log`
 
 
 **Note:** By no means Patcher is a replacement for Robolectric or serves the same purpose. Patcher is just a bytecode instrumentor.
+
+
+## Installation
+
+Patch is published through [JitPack](https://jitpack.io/#emmano/patch):
+
+```groovy
+repositories { maven { url 'https://jitpack.io' } }
+dependencies { testImplementation 'com.github.emmano:patch:v0.2.0' }
+```
+
+## Building
+
+```sh
+./gradlew test
+```
+
+The build needs JDK 17 or newer. It uses Gradle 8.10, Kotlin 1.9, ASM 9 and Mockito 4. `libs/android.jar` is the Android SDK stub jar, used only by the tests.
+
+## History
+
+Patch began in [emmano/android-mva](https://github.com/emmano/android-mva/tree/patch-support-external-dependencies/patch) in 2020, where it was published to Bintray as `me.emmano:patch`. That service has since shut down. This repository keeps the library's git history and updates the build to a current toolchain.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
